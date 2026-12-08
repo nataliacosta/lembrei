@@ -460,10 +460,19 @@ function CartaoDoMes({ contrato, podeEditar, medicoes = [] }) {
             </button>
           )}
           {!feitaEsteMes && !varias && proxima?.subida ? (
-            <Link to={`/contratos/${contrato.id}/medicoes/${unica?.id || proxima.mesReferencia}`} className="btn btn-primary">
-              Abrir medição de {proxima.nomeMes}
+            <>
+              <Link to={`/contratos/${contrato.id}/medicoes/${unica?.id || proxima.mesReferencia}`} className="btn btn-primary">
+                Abrir medição de {proxima.nomeMes}
+              </Link>
+              <Link to={`${linkNova}?mes=${mesRef}&extra=1`} className="btn btn-ghost">
+                Subir medição complementar
+              </Link>
+            </>
+          ) : varias && sit.todasSubidas && !feitaEsteMes ? (
+            <Link to={`${linkNova}?mes=${mesRef}&extra=1`} className="btn btn-ghost">
+              Subir medição complementar
             </Link>
-          ) : varias && sit.todasSubidas && !feitaEsteMes ? null : (
+          ) : (
             <Link to={linkNova} className={feitaEsteMes ? "btn btn-ghost" : "btn btn-primary"}>
               Subir medição{!feitaEsteMes && proxima ? ` de ${proxima.nomeMes}` : ""}
             </Link>
