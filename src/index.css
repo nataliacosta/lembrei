@@ -3066,3 +3066,17 @@ label {
   color: var(--color-gray);
   margin: 0;
 }
+/* "Alterar todas": a tabela precisa caber com os seletores abertos */
+.tabela-med.modo-todas th,
+.tabela-med.modo-todas td {
+  padding: 8px 6px;
+}
+.tabela-med.modo-todas .seletores-linha {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px;
+}
+.tabela-med.modo-todas .seletores-linha select,
+.tabela-med.modo-todas .seletores-linha input {
+  padding-left: 8px;
+  padding-right: 4px;
+}
