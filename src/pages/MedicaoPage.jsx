@@ -388,11 +388,11 @@ export default function MedicaoPage() {
       </div>
       <div className="texto-ajuda" style={{ margin: "-2px 0 8px" }}>
         {todas
-          ? "Troque CC/ODI, equipe e frente em quantas linhas quiser. Nada muda até “Salvar alterações”. Linhas divididas continuam em “Dividir ou trocar”."
+          ? "Troque CC/ODI, equipe e frente em quantas linhas quiser. Nada muda até “Salvar alterações”. Linhas divididas continuam em “Editar divisão”."
           : `Preenchida com as alocações de ${rotuloMes(mes).toLowerCase()}. Mudar as alocações depois não altera esta medição.`}
       </div>
       <div className="lista-card tabela-rolagem">
-        <table className="tabela-med">
+        <table className={`tabela-med${todas ? " modo-todas" : ""}`}>
           <thead>
             <tr>
               <th>Período</th>
@@ -432,10 +432,10 @@ export default function MedicaoPage() {
               const acao = editando ? (
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   <button type="button" className="link-botao" style={{ fontSize: 12, display: "block", marginLeft: "auto" }} onClick={() => setDividindo(dividindo === i ? null : i)} aria-expanded={dividindo === i}>
-                    {l.partes?.length > 1 ? "Editar divisão" : l.partes?.length ? "Dividir ou trocar" : "Escolher CC/ODI"}
+                    {todas ? (l.partes?.length > 1 ? "Editar divisão" : "Dividir") : l.partes?.length > 1 ? "Editar divisão" : l.partes?.length ? "Dividir ou trocar" : "Escolher CC/ODI"}
                   </button>
                   <button type="button" className="link-botao" style={{ fontSize: 12, display: "block", marginLeft: "auto", marginTop: 6, color: "var(--color-orange)" }} onClick={() => excluirLinhaEditada(i)}>
-                    Excluir linha
+                    {todas ? "Excluir" : "Excluir linha"}
                   </button>
                 </td>
               ) : null;
@@ -468,7 +468,7 @@ export default function MedicaoPage() {
                   <tr key={i} className={era ? "linha-alterada" : !l.partes?.length ? "falta" : ""}>
                     {base}
                     <td>{p.tipo ? tipoPagamento(p.tipo) : "—"}</td>
-                    <td style={{ minWidth: 420 }}>
+                    <td style={{ minWidth: 340 }}>
                       <div className="seletores-linha">
                         <SeletoresParte parte={p} centros={centros} equipes={equipes} indice={i} mes={mes} onMudar={(m) => trocarParte(i, m)} />
                       </div>
