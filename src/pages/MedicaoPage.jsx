@@ -3,14 +3,13 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import CabecalhoContrato from "../components/CabecalhoContrato";
 import { CentroTag, EquipeFrente, StatusMedicao } from "../components/AbaMedicoes";
-import EditorDivisao, { EditorAlocacao, porIdDe } from "../components/EditorDivisao";
+import EditorDivisao, { porIdDe, SeletoresParte } from "../components/EditorDivisao";
 import { anoDoOrcamento, useCentrosDisponiveis } from "../hooks/useCentrosDisponiveis";
 import { watchContrato } from "../lib/contratos";
 import { formatarData } from "../lib/datas";
 import {
   definirAlocacao,
   dividir,
-  dividirPorHorasFixas,
   restoDaLinha,
   formatarHoras,
   formatarNumero,
@@ -82,7 +81,8 @@ export default function MedicaoPage() {
   const [editadas, setEditadas] = useState(null); // cópia das linhas enquanto edita
   const [paraAlocar, setParaAlocar] = useState({}); // índice → salvar a divisão como alocação
   const [dividindo, setDividindo] = useState(null);
-  const [editandoAloc, setEditandoAloc] = useState(null);
+  const [todas, setTodas] = useState(false); // "Alterar todas": CC/ODI, equipe e frente abertos em todas as linhas
+  const [atualizarAlocacoes, setAtualizarAlocacoes] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [equipes, setEquipes] = useState([]);
   const [recursos, setRecursos] = useState([]);
@@ -145,14 +145,17 @@ export default function MedicaoPage() {
 
   const editando = editadas !== null;
 
-  async function salvarEdicao(lista = editadas) {
+  async function salvarEdicao(listaEditada = editadas) {
+    const alocar = { ...paraAlocar };
+    if (atualizarAlocacoes) listaEditada.forEach((l, i) => linhaAlterada(l) && (alocar[i] = true));
+    const lista = listaEditada.map(({ _orig, ...l }) => l);
     const t = totaisDaMedicao(lista);
     setOcupado(true);
     try {
       await atualizarMedicao(contratoId, medicao.id, { linhas: lista, total: t.total, horas: t.horas });
       // Divisões marcadas para virar alocação a partir deste mês.
       const feitos = new Set();
-      for (const [i, sim] of Object.entries(paraAlocar)) {
+      for (const [i, sim] of Object.entries(alocar)) {
         if (!sim) continue;
         const l = lista[i];
         const r = recursos.find((x) => x.id === l.recursoId) || recursos.find((x) => normalizarNome(x.nome) === normalizarNome(l.recurso));
@@ -163,9 +166,7 @@ export default function MedicaoPage() {
         if (r) await salvarRecurso(contratoId, r.id, { ...r, alocacoes: definirAlocacao(r, mes, partes) });
         else await salvarRecurso(contratoId, null, { nome: l.recurso, perfil: l.perfil, valorHH: l.valorHH, alocacoes: [{ desde: mes, partes }] });
       }
-      setEditadas(null);
-      setParaAlocar({});
-      setDividindo(null);
+      sairDaEdicao();
     } catch (e) {
       console.error(e);
       window.alert("Não deu pra salvar. Tente de novo.");
@@ -173,12 +174,37 @@ export default function MedicaoPage() {
     setOcupado(false);
   }
 
+  function sairDaEdicao() {
+    setEditadas(null);
+    setParaAlocar({});
+    setDividindo(null);
+    setTodas(false);
+    setAtualizarAlocacoes(false);
+  }
+
+  function entrarNaEdicao(abrirTodas) {
+    setEditadas((medicao.linhas || []).map((l) => ({ ...l, _orig: l.partes || [] })));
+    setTodas(abrirTodas);
+  }
+
+  // Troca o CC/ODI, a equipe ou a frente de uma linha inteira (uma parte só).
+  function trocarParte(i, mudanca) {
+    setEditadas(
+      editadas.map((x, j) => {
+        if (j !== i) return x;
+        const atual = x.partes?.[0] || {};
+        const nova = { centroId: atual.centroId, tipo: atual.tipo, codigo: atual.codigo, equipeId: atual.equipeId || "", frenteId: atual.frenteId || "", ...mudanca };
+        if (!nova.codigo && !nova.centroId) return x;
+        return { ...x, partes: dividir(x, [{ ...nova, pct: 100 }], centrosPorId, equipesPorId) };
+      })
+    );
+  }
+
   function excluirLinhaEditada(i) {
     if (!window.confirm(`Tirar a linha de ${editadas[i].recurso} desta medição? Ela sai de vez quando você salvar as alterações.`)) return;
     setEditadas(editadas.filter((_, j) => j !== i));
     setParaAlocar(Object.fromEntries(Object.entries(paraAlocar).filter(([k]) => Number(k) !== i).map(([k, v]) => [Number(k) > i ? Number(k) - 1 : Number(k), v])));
     setDividindo(null);
-    setEditandoAloc(null);
   }
 
   const titulo = `de ${rotuloMes(mes).toLowerCase()}${medicao.nome ? ` · ${medicao.nome}` : ""}`;
@@ -348,22 +374,22 @@ export default function MedicaoPage() {
         <h2 style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "var(--color-gray)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Linhas · {linhas.length}</h2>
         {podeEditar &&
           (editando ? (
-            <span style={{ display: "flex", gap: 8 }}>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => (setEditadas(null), setParaAlocar({}), setDividindo(null), setEditandoAloc(null))}>
-                Cancelar
+            <BotoesEdicao onCancelar={sairDaEdicao} onSalvar={() => salvarEdicao()} desabilitado={ocupado || dividindo !== null} />
+          ) : (
+            <span style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+              <button type="button" className="link-botao" onClick={() => entrarNaEdicao(false)}>
+                Editar ou dividir linhas
               </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => salvarEdicao()} disabled={ocupado || dividindo !== null || editandoAloc !== null}>
-                Salvar alterações
+              <button type="button" className="link-botao" onClick={() => entrarNaEdicao(true)}>
+                Alterar todas
               </button>
             </span>
-          ) : (
-            <button type="button" className="link-botao" onClick={() => setEditadas((medicao.linhas || []).map((l) => ({ ...l })))}>
-              Editar ou dividir linhas
-            </button>
           ))}
       </div>
       <div className="texto-ajuda" style={{ margin: "-2px 0 8px" }}>
-        Preenchida com as alocações de {rotuloMes(mes).toLowerCase()}. Mudar as alocações depois não altera esta medição.
+        {todas
+          ? "Troque CC/ODI, equipe e frente em quantas linhas quiser. Nada muda até “Salvar alterações”. Linhas divididas continuam em “Dividir ou trocar”."
+          : `Preenchida com as alocações de ${rotuloMes(mes).toLowerCase()}. Mudar as alocações depois não altera esta medição.`}
       </div>
       <div className="lista-card tabela-rolagem">
         <table className="tabela-med">
@@ -405,42 +431,16 @@ export default function MedicaoPage() {
               );
               const acao = editando ? (
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                  <button type="button" className="link-botao" style={{ fontSize: 12, display: "block", marginLeft: "auto" }} onClick={() => (setEditandoAloc(null), setDividindo(dividindo === i ? null : i))} aria-expanded={dividindo === i}>
+                  <button type="button" className="link-botao" style={{ fontSize: 12, display: "block", marginLeft: "auto" }} onClick={() => setDividindo(dividindo === i ? null : i)} aria-expanded={dividindo === i}>
                     {l.partes?.length > 1 ? "Editar divisão" : l.partes?.length ? "Dividir ou trocar" : "Escolher CC/ODI"}
-                  </button>
-                  <button type="button" className="link-botao" style={{ fontSize: 12, display: "block", marginLeft: "auto", marginTop: 6 }} onClick={() => (setDividindo(null), setEditandoAloc(editandoAloc === i ? null : i))} aria-expanded={editandoAloc === i}>
-                    Editar alocação
                   </button>
                   <button type="button" className="link-botao" style={{ fontSize: 12, display: "block", marginLeft: "auto", marginTop: 6, color: "var(--color-orange)" }} onClick={() => excluirLinhaEditada(i)}>
                     Excluir linha
                   </button>
                 </td>
               ) : null;
-              const recursoDaLinha = recursos.find((x) => x.id === l.recursoId) || recursos.find((x) => normalizarNome(x.nome) === normalizarNome(l.recurso)) || null;
               const editor =
-                editandoAloc === i ? (
-                  <tr key={`a${i}`}>
-                    <td colSpan={9} className="editor">
-                      <EditorAlocacao
-                        contratoId={contratoId}
-                        recurso={recursoDaLinha}
-                        linha={l}
-                        centros={centros}
-                        equipes={equipes}
-                        mes={mes}
-                        onCancelar={() => setEditandoAloc(null)}
-                        onSalvo={({ partes, desde, modo }) => {
-                          setEditandoAloc(null);
-                          // Se a alocação nova vale para o mês desta medição, refaz a
-                          // linha e já grava a medição (senão ela só mudaria na tela).
-                          // Por horas fixas, o que passar do padrão fica sem CC/ODI na linha (aparece como pendente).
-                          const refazer = (x) => (modo === "horas" ? dividirPorHorasFixas(x, { partes, modo }, centrosPorId, equipesPorId).partes : dividir(x, partes, centrosPorId, equipesPorId));
-                          if (desde <= mes) salvarEdicao(editadas.map((x, j) => (j === i ? { ...x, partes: refazer(x) } : x)));
-                        }}
-                      />
-                    </td>
-                  </tr>
-                ) : dividindo === i ? (
+                dividindo === i ? (
                   <tr key={`d${i}`}>
                     <td colSpan={9} className="editor">
                       <EditorDivisao
@@ -460,6 +460,25 @@ export default function MedicaoPage() {
                     </td>
                   </tr>
                 ) : null;
+              const inteira = !l.partes?.length || (l.partes.length === 1 && restoDaLinha(l).horas <= 0);
+              if (todas && inteira) {
+                const p = l.partes?.[0] || {};
+                const era = linhaAlterada(l) ? (l._orig.length ? l._orig.map((x) => `${x.tipo} ${x.codigo}`).join(" + ") : "sem CC/ODI") : "";
+                return [
+                  <tr key={i} className={era ? "linha-alterada" : !l.partes?.length ? "falta" : ""}>
+                    {base}
+                    <td>{p.tipo ? tipoPagamento(p.tipo) : "—"}</td>
+                    <td style={{ minWidth: 420 }}>
+                      <div className="seletores-linha">
+                        <SeletoresParte parte={p} centros={centros} equipes={equipes} indice={i} mes={mes} onMudar={(m) => trocarParte(i, m)} />
+                      </div>
+                      {era && <div className="aviso-alterada">alterada · era {era}</div>}
+                    </td>
+                    {acao}
+                  </tr>,
+                  editor,
+                ];
+              }
               if (!l.partes?.length) {
                 return (
                   [
@@ -542,7 +561,23 @@ export default function MedicaoPage() {
         </table>
       </div>
 
-      {podeEditar && (
+      {editando && (
+        <div className="lista-card barra-edicao">
+          <b style={{ fontSize: 13 }}>
+            {(() => {
+              const n = linhas.filter(linhaAlterada).length;
+              return n ? `${n} ${n === 1 ? "linha alterada" : "linhas alteradas"}` : "Nenhuma linha alterada";
+            })()}
+          </b>
+          <label className="check-inline">
+            <input type="checkbox" checked={atualizarAlocacoes} onChange={(e) => setAtualizarAlocacoes(e.target.checked)} />
+            Atualizar também a alocação desses recursos a partir de {rotuloMes(mes).toLowerCase()}
+          </label>
+          <BotoesEdicao onCancelar={sairDaEdicao} onSalvar={() => salvarEdicao()} desabilitado={ocupado || dividindo !== null} />
+        </div>
+      )}
+
+      {podeEditar && !editando && (
         <div style={{ marginTop: 16 }}>
           <button type="button" className="link-botao" style={{ color: "var(--color-orange)" }} onClick={excluir}>
             Excluir medição
@@ -671,5 +706,25 @@ function PainelExport({ porCentro, linhas, centrosPorId, onCancelar, onBaixar })
       </div>
       <div className="texto-ajuda">O nome do arquivo leva os códigos escolhidos. Linhas divididas entram só com a parte de cada CC/ODI escolhido.</div>
     </div>
+  );
+}
+
+// A linha mudou em relação ao que estava salvo (CC/ODI, equipe, frente ou divisão)?
+function linhaAlterada(l) {
+  if (!l._orig) return false;
+  const chave = (ps) => (ps || []).map((p) => [p.tipo, p.codigo, p.equipeId || "", p.frenteId || "", Math.round((p.pct || 0) * 100)].join("|")).join(";");
+  return chave(l._orig) !== chave(l.partes);
+}
+
+function BotoesEdicao({ onCancelar, onSalvar, desabilitado }) {
+  return (
+    <span style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onCancelar}>
+        Cancelar
+      </button>
+      <button type="button" className="btn btn-primary btn-sm" onClick={onSalvar} disabled={desabilitado}>
+        Salvar alterações
+      </button>
+    </span>
   );
 }
