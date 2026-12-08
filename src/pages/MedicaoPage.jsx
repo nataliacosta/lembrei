@@ -222,6 +222,11 @@ export default function MedicaoPage() {
             Baixar planilha ▾
           </button>
           {podeEditar && (
+            <Link to={`/contratos/${contratoId}/medicoes/nova?mes=${medicao.mes}&extra=1`} className="btn btn-ghost">
+              Subir complementar
+            </Link>
+          )}
+          {podeEditar && (
             <button type="button" className={medicao.status === "lancada" ? "btn btn-ghost" : "btn btn-primary"} onClick={alternarLancada} disabled={ocupado}>
               {medicao.status === "lancada" ? "Desmarcar lançada" : "Marcar como lançada no sistema"}
             </button>

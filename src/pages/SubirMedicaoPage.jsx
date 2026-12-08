@@ -82,12 +82,13 @@ export default function SubirMedicaoPage() {
   const [params] = useSearchParams();
   const mesDaUrl = /^\d{4}-\d{2}$/.test(params.get("mes") || "") ? params.get("mes") : null;
   const [mes, setMesBase] = useState(() => mesDaUrl || somarMeses(mesDe(new Date()), -1));
-  const [qual, setQual] = useState(null); // nome da medição prevista, EXTRA, ou null (a primeira que falta)
-  const [nomeExtra, setNomeExtra] = useState("");
+  const pediuExtra = params.get("extra") === "1";
+  const [qual, setQual] = useState(pediuExtra ? EXTRA : null); // nome da medição prevista, EXTRA, ou null (a primeira que falta)
+  const [nomeExtra, setNomeExtra] = useState(pediuExtra ? "Complementar" : "");
   // Trocar de mês volta para a primeira medição que falta (ler a planilha
   // pode definir o mesmo mês de novo: aí a escolha fica).
   const setMes = (m) => {
-    if (m !== mes) setQual(null);
+    if (m !== mes) setQual(pediuExtra ? EXTRA : null);
     setMesBase(m);
   };
   const [escolhas, setEscolhas] = useState({}); // índice da linha → { centroId, equipeId, frenteId }
@@ -178,12 +179,12 @@ export default function SubirMedicaoPage() {
   const nomesPrevistos = nomesDoContrato(contrato);
   const doMes = medicoes.filter((m) => m.mes === mes);
   const situacao = situacaoDoMes(nomesPrevistos, doMes);
-  const qualEfetiva = qual ?? (situacao.previstas.find((p) => !p.medicao) || situacao.previstas[0]).nome;
+  const qualEfetiva = qual ?? (situacao.previstas.find((p) => !p.medicao)?.nome ?? EXTRA);
   const ehExtra = qualEfetiva === EXTRA;
   const prevista = ehExtra ? null : situacao.previstas.find((p) => p.nome === qualEfetiva) || situacao.previstas[0];
   const nomeEscolhido = ehExtra ? nomeExtra.trim() : prevista.nome;
   const idEscolhido = ehExtra ? idDaMedicao(mes, nomeExtra) : prevista.medicao?.id || idDaMedicao(mes, prevista.nome);
-  const jaExiste = ehExtra ? medicoes.find((m) => m.id === idEscolhido) : prevista.medicao;
+  const jaExiste = ehExtra ? (nomeExtra.trim() ? medicoes.find((m) => m.id === idEscolhido) : null) : prevista.medicao;
   const rotuloEscolhida = [rotuloMes(mes), nomeEscolhido].filter(Boolean).join(" · ");
   const opcoesMes = [];
   for (let i = -12; i <= 1; i++) opcoesMes.push(somarMeses(mesDe(new Date()), i));
