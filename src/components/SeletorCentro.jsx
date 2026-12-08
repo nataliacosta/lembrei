@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { chaveCentro, normalizarNome, resolverCentro } from "../lib/alocacoes";
 import { salvarCentroFora } from "../lib/centros";
@@ -17,7 +18,33 @@ export default function SeletorCentro({ valor, opcoes, porId = {}, onEscolher, r
   const [cadastrando, setCadastrando] = useState(null); // { tipo, codigo, descricao }
   const [erro, setErro] = useState("");
   const caixaRef = useRef(null);
+  const listaRef = useRef(null);
+  const [posicao, setPosicao] = useState(null);
   const idLista = useId();
+
+  // A lista abre por cima da página (fora da tabela), para não ficar cortada
+  // dentro de caixas com rolagem. Abre para cima quando falta espaço embaixo.
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    function posicionar() {
+      const r = caixaRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const largura = Math.min(Math.max(r.width, 300), window.innerWidth - 16);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - largura - 8));
+      const abaixo = window.innerHeight - r.bottom - 12;
+      const acima = r.top - 12;
+      const paraCima = abaixo < 220 && acima > abaixo;
+      const altura = Math.max(160, Math.min(320, paraCima ? acima : abaixo));
+      setPosicao(paraCima ? { left, width: largura, bottom: window.innerHeight - r.top + 4, maxHeight: altura } : { left, width: largura, top: r.bottom + 4, maxHeight: altura });
+    }
+    posicionar();
+    window.addEventListener("resize", posicionar);
+    window.addEventListener("scroll", posicionar, true);
+    return () => {
+      window.removeEventListener("resize", posicionar);
+      window.removeEventListener("scroll", posicionar, true);
+    };
+  }, [aberto]);
 
   // O valor pode ser a chave nova ("ODI:123") ou o id antigo do CC/ODI do contrato.
   const atual = valor ? porId[valor] || (() => {
@@ -34,7 +61,7 @@ export default function SeletorCentro({ valor, opcoes, porId = {}, onEscolher, r
   useEffect(() => {
     if (!aberto) return;
     function fora(e) {
-      if (caixaRef.current && !caixaRef.current.contains(e.target)) {
+      if (caixaRef.current && !caixaRef.current.contains(e.target) && !listaRef.current?.contains(e.target)) {
         setAberto(false);
         setCadastrando(null);
       }
@@ -114,8 +141,8 @@ export default function SeletorCentro({ valor, opcoes, porId = {}, onEscolher, r
         onKeyDown={teclas}
         onClick={() => !aberto && (setAberto(true), setTermo(""), setAtivo(0))}
       />
-      {aberto && (
-        <div className="seletor-centro-lista" id={idLista} role="listbox" aria-label={`Opções de ${rotulo}`}>
+      {aberto && posicao && createPortal(
+        <div ref={listaRef} className="seletor-centro-lista" id={idLista} role="listbox" aria-label={`Opções de ${rotulo}`} style={posicao}>
           {cadastrando ? (
             <div style={{ padding: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Novo CC ou ODI (fora do orçamento)</div>
@@ -195,7 +222,8 @@ export default function SeletorCentro({ valor, opcoes, porId = {}, onEscolher, r
               </button>
             </>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

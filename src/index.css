@@ -2555,12 +2555,8 @@ label {
   width: 100%;
 }
 .seletor-centro-lista {
-  position: absolute;
-  z-index: 30;
-  left: 0;
-  right: 0;
-  min-width: 300px;
-  top: calc(100% + 4px);
+  position: fixed;
+  z-index: 1000;
   background: var(--color-white);
   border: 1px solid var(--color-border);
   border-radius: 10px;
